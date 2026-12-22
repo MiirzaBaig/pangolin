@@ -16,6 +16,7 @@ import logger from "@server/logger";
 import { and, eq, lt } from "drizzle-orm";
 import cache from "#private/lib/cache";
 import { calculateCutoffTimestamp } from "@server/lib/logRetention";
+import { deleteInBatches } from "@server/lib/deleteInBatches";
 import { isLicensedOrSubscribed } from "#private/lib/isLicencedOrSubscribed";
 import { tierMatrix, TierFeature } from "@server/lib/billing/tierMatrix";
 
@@ -115,14 +116,14 @@ export async function cleanUpOldAiGovernanceLogs(
 ): Promise<void> {
     const cutoff = calculateCutoffTimestamp(retentionDays);
     try {
-        await logsDb
-            .delete(aiGovernanceLog)
-            .where(
-                and(
-                    eq(aiGovernanceLog.orgId, orgId),
-                    lt(aiGovernanceLog.timestamp, cutoff)
-                )
-            );
+        await deleteInBatches(
+            aiGovernanceLog,
+            aiGovernanceLog.id,
+            and(
+                eq(aiGovernanceLog.orgId, orgId),
+                lt(aiGovernanceLog.timestamp, cutoff)
+            )
+        );
     } catch (error) {
         logger.error("Error cleaning up old AI governance logs:", error);
     }

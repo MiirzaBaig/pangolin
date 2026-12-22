@@ -16,6 +16,7 @@ import logger from "@server/logger";
 import { and, eq, lt } from "drizzle-orm";
 import cache from "#private/lib/cache";
 import { calculateCutoffTimestamp } from "@server/lib/logRetention";
+import { deleteInBatches } from "@server/lib/deleteInBatches";
 
 // ---------------------------------------------------------------------------
 // Buffer / flush configuration
@@ -167,22 +168,19 @@ export async function cleanUpOldDnsQueryLogs(
     try {
         // Deleted explicitly rather than through the foreign key, which
         // SQLite only enforces when foreign keys are switched on.
-        await logsDb
-            .delete(dnsQueryLogLists)
-            .where(
-                and(
-                    eq(dnsQueryLogLists.orgId, orgId),
-                    lt(dnsQueryLogLists.timestamp, cutoff)
-                )
-            );
-        await logsDb
-            .delete(dnsQueryLog)
-            .where(
-                and(
-                    eq(dnsQueryLog.orgId, orgId),
-                    lt(dnsQueryLog.timestamp, cutoff)
-                )
-            );
+        await deleteInBatches(
+            dnsQueryLogLists,
+            dnsQueryLogLists.id,
+            and(
+                eq(dnsQueryLogLists.orgId, orgId),
+                lt(dnsQueryLogLists.timestamp, cutoff)
+            )
+        );
+        await deleteInBatches(
+            dnsQueryLog,
+            dnsQueryLog.id,
+            and(eq(dnsQueryLog.orgId, orgId), lt(dnsQueryLog.timestamp, cutoff))
+        );
     } catch (error) {
         logger.error("Error cleaning up old DNS query logs:", error);
     }

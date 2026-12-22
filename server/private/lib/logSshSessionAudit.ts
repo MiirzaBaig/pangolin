@@ -15,6 +15,7 @@ import { logsDb, sshCommandLog, sshSessionLog } from "@server/db";
 import logger from "@server/logger";
 import { and, eq, lt, sql } from "drizzle-orm";
 import { calculateCutoffTimestamp } from "@server/lib/logRetention";
+import { deleteInBatches } from "@server/lib/deleteInBatches";
 
 /** Maximum number of command rows to insert in a single statement. */
 const INSERT_BATCH_SIZE = 100;
@@ -127,22 +128,22 @@ export async function cleanUpOldSshSessionLogs(
     const cutoffTimestamp = calculateCutoffTimestamp(retentionDays);
 
     try {
-        await logsDb
-            .delete(sshCommandLog)
-            .where(
-                and(
-                    lt(sshCommandLog.timestamp, cutoffTimestamp),
-                    eq(sshCommandLog.orgId, orgId)
-                )
-            );
-        await logsDb
-            .delete(sshSessionLog)
-            .where(
-                and(
-                    lt(sshSessionLog.startedAt, cutoffTimestamp),
-                    eq(sshSessionLog.orgId, orgId)
-                )
-            );
+        await deleteInBatches(
+            sshCommandLog,
+            sshCommandLog.id,
+            and(
+                lt(sshCommandLog.timestamp, cutoffTimestamp),
+                eq(sshCommandLog.orgId, orgId)
+            )
+        );
+        await deleteInBatches(
+            sshSessionLog,
+            sshSessionLog.id,
+            and(
+                lt(sshSessionLog.startedAt, cutoffTimestamp),
+                eq(sshSessionLog.orgId, orgId)
+            )
+        );
     } catch (error) {
         logger.error("Error cleaning up old SSH session logs:", error);
     }

@@ -17,6 +17,7 @@ import logger from "@server/logger";
 import { and, eq, lt } from "drizzle-orm";
 import cache from "#private/lib/cache";
 import { calculateCutoffTimestamp } from "@server/lib/logRetention";
+import { deleteInBatches } from "@server/lib/deleteInBatches";
 import { stripPortFromHost } from "@server/lib/ip";
 
 async function getAccessDays(orgId: string): Promise<number> {
@@ -52,14 +53,14 @@ export async function cleanUpOldLogs(orgId: string, retentionDays: number) {
     const cutoffTimestamp = calculateCutoffTimestamp(retentionDays);
 
     try {
-        await logsDb
-            .delete(accessAuditLog)
-            .where(
-                and(
-                    lt(accessAuditLog.timestamp, cutoffTimestamp),
-                    eq(accessAuditLog.orgId, orgId)
-                )
-            );
+        await deleteInBatches(
+            accessAuditLog,
+            accessAuditLog.id,
+            and(
+                lt(accessAuditLog.timestamp, cutoffTimestamp),
+                eq(accessAuditLog.orgId, orgId)
+            )
+        );
 
         logger.debug(
             `Cleaned up access audit logs older than ${retentionDays} days`

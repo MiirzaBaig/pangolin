@@ -17,6 +17,7 @@ import logger from "@server/logger";
 import { and, eq, lt } from "drizzle-orm";
 import cache from "#private/lib/cache";
 import { calculateCutoffTimestamp } from "@server/lib/logRetention";
+import { deleteInBatches } from "@server/lib/deleteInBatches";
 import { sanitizeString } from "@server/lib/sanitize";
 import { compressText } from "@server/lib/textCompression";
 import type { AiCapability } from "@server/lib/aiCapabilities";
@@ -155,14 +156,14 @@ export async function cleanUpOldLogs(orgId: string, retentionDays: number) {
     const cutoffTimestamp = calculateCutoffTimestamp(retentionDays);
 
     try {
-        await logsDb
-            .delete(aiSessionLog)
-            .where(
-                and(
-                    lt(aiSessionLog.createdAt, cutoffTimestamp),
-                    eq(aiSessionLog.orgId, orgId)
-                )
-            );
+        await deleteInBatches(
+            aiSessionLog,
+            aiSessionLog.id,
+            and(
+                lt(aiSessionLog.createdAt, cutoffTimestamp),
+                eq(aiSessionLog.orgId, orgId)
+            )
+        );
     } catch (error) {
         logger.error("Error cleaning up old AI session logs:", error);
     }

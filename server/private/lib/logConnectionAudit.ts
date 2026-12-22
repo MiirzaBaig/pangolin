@@ -15,6 +15,7 @@ import { logsDb, connectionAuditLog } from "@server/db";
 import logger from "@server/logger";
 import { and, eq, lt } from "drizzle-orm";
 import { calculateCutoffTimestamp } from "@server/lib/logRetention";
+import { deleteInBatches } from "@server/lib/deleteInBatches";
 import {
     capBuffer,
     insertIsolatingBadRows
@@ -213,14 +214,14 @@ export async function cleanUpOldLogs(
     const cutoffTimestamp = calculateCutoffTimestamp(retentionDays);
 
     try {
-        await logsDb
-            .delete(connectionAuditLog)
-            .where(
-                and(
-                    lt(connectionAuditLog.startedAt, cutoffTimestamp),
-                    eq(connectionAuditLog.orgId, orgId)
-                )
-            );
+        await deleteInBatches(
+            connectionAuditLog,
+            connectionAuditLog.id,
+            and(
+                lt(connectionAuditLog.startedAt, cutoffTimestamp),
+                eq(connectionAuditLog.orgId, orgId)
+            )
+        );
     } catch (error) {
         logger.error("Error cleaning up old connection audit logs:", error);
     }

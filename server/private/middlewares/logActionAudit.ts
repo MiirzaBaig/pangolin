@@ -20,6 +20,7 @@ import createHttpError from "http-errors";
 import { and, eq, lt } from "drizzle-orm";
 import cache from "#private/lib/cache";
 import { calculateCutoffTimestamp } from "@server/lib/logRetention";
+import { deleteInBatches } from "@server/lib/deleteInBatches";
 
 async function getActionDays(orgId: string): Promise<number> {
     // check cache first
@@ -54,14 +55,14 @@ export async function cleanUpOldLogs(orgId: string, retentionDays: number) {
     const cutoffTimestamp = calculateCutoffTimestamp(retentionDays);
 
     try {
-        await logsDb
-            .delete(actionAuditLog)
-            .where(
-                and(
-                    lt(actionAuditLog.timestamp, cutoffTimestamp),
-                    eq(actionAuditLog.orgId, orgId)
-                )
-            );
+        await deleteInBatches(
+            actionAuditLog,
+            actionAuditLog.id,
+            and(
+                lt(actionAuditLog.timestamp, cutoffTimestamp),
+                eq(actionAuditLog.orgId, orgId)
+            )
+        );
 
         logger.debug(
             `Cleaned up action audit logs older than ${retentionDays} days`
